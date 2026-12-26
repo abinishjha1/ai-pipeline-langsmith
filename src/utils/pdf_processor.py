@@ -2,8 +2,8 @@
 
 from typing import List
 from pathlib import Path
-from langchain_community.document_loaders import PyPDFLoader
-from langchain.text_splitter import RecursiveCharacterTextSplitter
+from pypdf import PdfReader
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_core.documents import Document
 
 from src.config import Config
@@ -56,14 +56,17 @@ class PDFProcessor:
         if path.suffix.lower() != ".pdf":
             raise ValueError(f"File is not a PDF: {file_path}")
         
-        loader = PyPDFLoader(str(path))
-        documents = loader.load()
-        
-        # Add source filename to metadata
-        for doc in documents:
-            doc.metadata["source_file"] = path.name
-        
-        return documents
+        with path.open("rb") as stream:
+            return self._read_pages(stream, path.name)
+
+    @staticmethod
+    def _read_pages(stream, filename):
+        pdf = PdfReader(stream)
+        if len(pdf.pages) > 250:
+            raise ValueError("Limit PDFs to 250 pages.")
+        return [Document(page_content=page.extract_text() or "",
+                         metadata={"source_file": filename, "page": number})
+                for number, page in enumerate(pdf.pages, 1)]
     
     def load_pdf_from_bytes(self, file_bytes: bytes, filename: str) -> List[Document]:
         """
@@ -76,23 +79,8 @@ class PDFProcessor:
         Returns:
             List of Document objects
         """
-        import tempfile
-        import os
-        
-        # Write bytes to temporary file
-        with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp_file:
-            tmp_file.write(file_bytes)
-            tmp_path = tmp_file.name
-        
-        try:
-            documents = self.load_pdf(tmp_path)
-            # Update metadata with original filename
-            for doc in documents:
-                doc.metadata["source_file"] = filename
-            return documents
-        finally:
-            # Clean up temporary file
-            os.unlink(tmp_path)
+        from io import BytesIO
+        return self._read_pages(BytesIO(file_bytes), filename)
     
     def chunk_documents(self, documents: List[Document]) -> List[Document]:
         """
