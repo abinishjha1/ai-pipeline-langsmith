@@ -1,0 +1,16 @@
+@import "tailwindcss";
+body{background:#f6f8fc;color:#142138;font:15px/1.55 system-ui,sans-serif}
+button,input,select,textarea{font:inherit}
+input:not([type=checkbox]),select,textarea,button{border-radius:10px;padding:9px 13px;background:white;border:1px solid #d9e1ee;max-width:100%}
+button{font-weight:550;cursor:pointer}
+button:hover{border-color:#2256d6;color:#2256d6}
+button.primary{color:white;background:#2454db;border-color:#2454db}
+button.primary:hover{background:#123dba}
+button:disabled{cursor:default;opacity:.5}
+input[type=checkbox]{accent-color:#2454db;margin-right:8px}
+summary{cursor:pointer;font-weight:600}
+small{color:#586980;font-size:13px}
+h1{letter-spacing:-.035em;font-weight:650;font-size:clamp(25px,3vw,36px)}
+.panel{border:1px solid #e0e6ef;border-radius:18px;background:white;padding:22px;box-shadow:0 3px 12px #1d386006}
+.brand{font-weight:750;letter-spacing:-.04em;font-size:24px;display:flex;align-items:center;gap:10px}
+.brand:before{content:'';width:28px;height:28px;background:repeating-linear-gradient(135deg,#2454db 0 6px,transparent 6px 9px);border-radius:7px}

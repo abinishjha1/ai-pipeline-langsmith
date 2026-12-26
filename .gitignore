@@ -44,3 +44,9 @@ htmlcov/
 # Misc
 .DS_Store
 *.log
+
+node_modules/
+.next/
+.env.*
+!.env.example
+drive-key.json

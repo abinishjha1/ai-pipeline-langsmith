@@ -1,0 +1,39 @@
+name: RAG checks
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      pg:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: localtest
+        ports: ["5432:5432"]
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+    env:
+      RAG_TEST_SERVICES: "1"
+      DATABASE_URL: postgresql://postgres:localtest@localhost/postgres
+      REDIS_URL: redis://localhost:6379/0
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci && npm run build
+      - run: cp .env.example .env && POSTGRES_PASSWORD=localtest docker compose config -q && rm .env
+      - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu && pip install -r requirements-private.txt
+      - run: python -m pytest -m 'not integration'
+      - name: Publish public files to the Space on manual dispatch
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: test -n "$HF_TOKEN" && python deploy_space.py

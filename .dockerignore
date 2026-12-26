@@ -1,0 +1,13 @@
+**
+!package*.json
+!*.mjs
+!pages/
+!pages/**
+!requirements*.txt
+!packages.txt
+!src/
+!src/**/*.py
+!api.py
+!storage.py
+!drive_sync.py
+!rag_engine.py
