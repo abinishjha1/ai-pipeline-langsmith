@@ -7,7 +7,7 @@ from src.config import get_embeddings
 
 
 class EmbeddingService:
-    """Service for generating embeddings using OpenAI models."""
+    """Service for generating embeddings using local Hugging Face models."""
     
     def __init__(self):
         """Initialize the embedding service."""

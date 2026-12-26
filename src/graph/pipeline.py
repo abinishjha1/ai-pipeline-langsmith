@@ -88,6 +88,8 @@ class AgentPipeline:
         Returns:
             Updated state with routing decision
         """
+        if not self.weather_agent.api_key:
+            return {"route": "document", "route_reasoning": "Document-only mode"}
         try:
             decision = self.router.classify(state["query"])
             return {
@@ -98,8 +100,8 @@ class AgentPipeline:
             # Default to document if routing fails
             return {
                 "route": "document",
-                "route_reasoning": f"Routing failed: {str(e)}, defaulting to document",
-                "error": str(e),
+                "route_reasoning": f"Routing failed: {type(e).__name__}, defaulting to document",
+                "error": type(e).__name__,
             }
     
     def _route_decision(self, state: AgentState) -> Literal["weather", "document"]:
@@ -133,10 +135,10 @@ class AgentPipeline:
             }
         except Exception as e:
             return {
-                "response": f"Sorry, I encountered an error getting the weather: {str(e)}",
+                "response": f"Sorry, I encountered an error getting the weather: {type(e).__name__}",
                 "sources": [],
                 "agent_used": "weather",
-                "error": str(e),
+                "error": type(e).__name__,
             }
     
     def _rag_node(self, state: AgentState) -> dict:
@@ -158,10 +160,10 @@ class AgentPipeline:
             }
         except Exception as e:
             return {
-                "response": f"Sorry, I encountered an error searching the documents: {str(e)}",
+                "response": f"Sorry, I encountered an error searching the documents: {type(e).__name__}",
                 "sources": [],
                 "agent_used": "rag",
-                "error": str(e),
+                "error": type(e).__name__,
             }
     
     def invoke(self, query: str) -> AgentState:

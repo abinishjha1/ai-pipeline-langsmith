@@ -161,7 +161,7 @@ class TestRAGAgent:
         assert len(sources) == 1
         assert sources[0]["source_file"] == "test.pdf"
         assert sources[0]["page"] == 1
-        assert sources[0]["preview"].endswith("...")
+        assert sources[0]["preview"] == docs[0].page_content
     
     def test_format_context(self, mock_agent):
         """Test context formatting with documents."""
