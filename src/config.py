@@ -2,8 +2,9 @@
 
 import os
 from dotenv import load_dotenv
-from langchain_groq import ChatGroq
-from langchain_community.embeddings import HuggingFaceEmbeddings
+from functools import lru_cache
+from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_huggingface import HuggingFaceEmbeddings
 
 # Load environment variables
 load_dotenv()
@@ -13,16 +14,16 @@ class Config:
     """Application configuration."""
     
     # API Keys
-    GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+    GEMINI_API_KEY = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
     OPENWEATHERMAP_API_KEY = os.getenv("OPENWEATHERMAP_API_KEY")
     LANGCHAIN_API_KEY = os.getenv("LANGCHAIN_API_KEY")
     
     # LangSmith settings
-    LANGCHAIN_TRACING_V2 = os.getenv("LANGCHAIN_TRACING_V2", "true")
+    LANGCHAIN_TRACING_V2 = os.getenv("LANGCHAIN_TRACING_V2", "false")
     LANGCHAIN_PROJECT = os.getenv("LANGCHAIN_PROJECT", "ai-pipeline-assignment")
     
     # Model settings
-    GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+    GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite")
     
     # Embedding model (using free HuggingFace embeddings)
     EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
@@ -35,28 +36,29 @@ class Config:
     @classmethod
     def validate(cls) -> bool:
         """Validate that all required environment variables are set."""
-        required = [
-            ("GROQ_API_KEY", cls.GROQ_API_KEY),
-            ("OPENWEATHERMAP_API_KEY", cls.OPENWEATHERMAP_API_KEY),
-        ]
-        
-        missing = [name for name, value in required if not value]
-        
-        if missing:
-            raise ValueError(f"Missing required environment variables: {', '.join(missing)}")
-        
+        if not cls.GEMINI_API_KEY:
+            raise ValueError("Set GEMINI_API_KEY or GOOGLE_API_KEY in Space secrets.")
         return True
 
 
-def get_llm(temperature: float = 0.0) -> ChatGroq:
-    """Get configured LLM instance using Groq."""
-    return ChatGroq(
-        model=Config.GROQ_MODEL,
+def get_llm(temperature: float = 0.0, *, model=None, key=None) -> ChatGoogleGenerativeAI:
+    """Get configured LLM instance using Gemini."""
+    return ChatGoogleGenerativeAI(
+        model=model or Config.GEMINI_MODEL,
         temperature=temperature,
-        api_key=Config.GROQ_API_KEY,
+        api_key=key or Config.GEMINI_API_KEY,
     )
 
 
+def message_text(message):
+    content = message.content
+    if isinstance(content, str):
+        return content
+    return "".join(block if isinstance(block, str) else block.get("text", "")
+                   for block in content if isinstance(block, str) or not block.get("thought"))
+
+
+@lru_cache(maxsize=1)
 def get_embeddings() -> HuggingFaceEmbeddings:
     """Get configured embeddings instance using HuggingFace (free, runs locally)."""
     return HuggingFaceEmbeddings(
