@@ -5,7 +5,7 @@ from typing import Optional
 from langchain_core.tools import tool
 from langchain_core.messages import HumanMessage, AIMessage
 
-from src.config import Config, get_llm
+from src.config import Config, get_llm, message_text
 
 
 class WeatherAgent:
@@ -51,7 +51,7 @@ class WeatherAgent:
         except requests.exceptions.Timeout:
             return {"success": False, "error": "Request timed out"}
         except requests.exceptions.RequestException as e:
-            return {"success": False, "error": f"Request failed: {str(e)}"}
+            return {"success": False, "error": "Request failed"}
     
     def format_weather_response(self, data: dict) -> str:
         """
@@ -106,7 +106,7 @@ Query: {query}
 City name:"""
         
         response = self.llm.invoke([HumanMessage(content=prompt)])
-        city = response.content.strip()
+        city = message_text(response).strip()
         
         return None if city.upper() == "NONE" else city
     
@@ -121,6 +121,8 @@ City name:"""
             Natural language response with weather information
         """
         # Extract city from query
+        if not self.api_key:
+            return "Weather is disabled. Add OPENWEATHERMAP_API_KEY to enable it."
         city = self.extract_city_from_query(query)
         
         if not city:
@@ -147,7 +149,7 @@ Provide a friendly, informative response:"""
         
         response = self.llm.invoke([HumanMessage(content=prompt)])
         
-        return response.content
+        return message_text(response)
 
 
 # Create a LangChain tool for the weather agent
