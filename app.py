@@ -1,290 +1,207 @@
-"""Streamlit UI for the AI Pipeline application."""
-
-import streamlit as st
+"""Folio • document-only Streamlit interface."""
+from html import escape
 from pathlib import Path
-import sys
+from time import perf_counter
+import streamlit as st
 
-# Add src to path for imports
-sys.path.insert(0, str(Path(__file__).parent))
+st.set_page_config(page_title="Folio · Document Q&A", page_icon="📖", layout="wide")
 
-from src.config import Config
-from src.graph.pipeline import create_pipeline
+from src.agents.rag_agent import RAGAgent
+from src.interface import brand, section, style, welcome
+from src.providers import SERVICES, client, settings
 
+style()
+state = st.session_state
+state.setdefault("history", [])
+state.setdefault("files", [])
+state.setdefault("version", 0)
+state.setdefault("provider", "Gemini")
+state.setdefault("agent", None)
+state.setdefault("key_version", 0)
 
-# Page configuration
-st.set_page_config(
-    page_title="AI Pipeline - Weather & Document Q&A",
-    page_icon="🤖",
-    layout="wide",
-    initial_sidebar_state="expanded",
-)
-
-# Custom CSS for better styling
-st.markdown("""
-<style>
-    .stApp {
-        max-width: 1200px;
-        margin: 0 auto;
-    }
-    
-    .chat-message {
-        padding: 1rem;
-        border-radius: 0.5rem;
-        margin-bottom: 1rem;
-    }
-    
-    .user-message {
-        background-color: #e3f2fd;
-        border-left: 4px solid #2196f3;
-    }
-    
-    .assistant-message {
-        background-color: #f5f5f5;
-        border-left: 4px solid #4caf50;
-    }
-    
-    .source-card {
-        background-color: #fff3e0;
-        padding: 0.75rem;
-        border-radius: 0.25rem;
-        margin: 0.25rem 0;
-        font-size: 0.85rem;
-    }
-    
-    .agent-badge {
-        display: inline-block;
-        padding: 0.25rem 0.5rem;
-        border-radius: 0.25rem;
-        font-size: 0.75rem;
-        font-weight: bold;
-        margin-bottom: 0.5rem;
-    }
-    
-    .weather-badge {
-        background-color: #bbdefb;
-        color: #1565c0;
-    }
-    
-    .rag-badge {
-        background-color: #c8e6c9;
-        color: #2e7d32;
-    }
-</style>
-""", unsafe_allow_html=True)
+sample = Path(__file__).with_name("sample_document.pdf")
+demo_questions = ["What are the three types of machine learning?",
+                  "How do neural networks work?", "Where are language models used?"]
 
 
-def initialize_session_state():
-    """Initialize session state variables."""
-    if "pipeline" not in st.session_state:
-        try:
-            Config.validate()
-            st.session_state.pipeline = create_pipeline()
-            st.session_state.initialized = True
-        except ValueError as e:
-            st.session_state.initialized = False
-            st.session_state.init_error = str(e)
-    
-    if "messages" not in st.session_state:
-        st.session_state.messages = []
-    
-    if "documents_loaded" not in st.session_state:
-        st.session_state.documents_loaded = 0
+def reset():
+    state.agent = None
+    state.files = []
+    state.history = []
+    state.version += 1
+    state.pop("pending", None)
 
 
-def render_sidebar():
-    """Render the sidebar with PDF upload and settings."""
-    with st.sidebar:
-        st.header("📄 Document Upload")
-        
-        # PDF upload
-        uploaded_file = st.file_uploader(
-            "Upload a PDF to enable document Q&A",
-            type=["pdf"],
-            help="Upload a PDF file to ask questions about its content"
-        )
-        
-        if uploaded_file is not None:
-            if st.button("📥 Process PDF", use_container_width=True):
-                with st.spinner("Processing PDF..."):
-                    try:
-                        chunks_added = st.session_state.pipeline.add_pdf_bytes(
-                            uploaded_file.read(),
-                            uploaded_file.name
-                        )
-                        st.session_state.documents_loaded += chunks_added
-                        st.success(f"✅ Added {chunks_added} chunks from {uploaded_file.name}")
-                    except Exception as e:
-                        st.error(f"Error processing PDF: {str(e)}")
-        
-        # Document stats
-        st.divider()
-        st.subheader("📊 Statistics")
-        
-        if st.session_state.initialized:
-            try:
-                info = st.session_state.pipeline.get_store_info()
-                st.metric("Documents in Store", info.get("points_count", 0))
-            except Exception:
-                st.metric("Documents Loaded", st.session_state.documents_loaded)
-        
-        # Clear documents
-        st.divider()
-        if st.button("🗑️ Clear All Documents", use_container_width=True):
-            if st.session_state.initialized:
-                st.session_state.pipeline.clear_documents()
-                st.session_state.documents_loaded = 0
-                st.success("Documents cleared!")
-        
-        # Clear chat
-        if st.button("🧹 Clear Chat History", use_container_width=True):
-            st.session_state.messages = []
-            st.rerun()
-        
-        # Info section
-        st.divider()
-        st.subheader("ℹ️ How to Use")
-        st.markdown("""
-        **Weather Queries:**
-        - "What's the weather in London?"
-        - "Is it raining in Tokyo?"
-        - "Temperature in New York"
-        
-        **Document Queries:**
-        - Upload a PDF first
-        - "Summarize the document"
-        - "What does it say about X?"
-        """)
-
-
-def render_message(message: dict):
-    """Render a chat message."""
-    role = message["role"]
-    content = message["content"]
-    
-    if role == "user":
-        with st.chat_message("user"):
-            st.write(content)
-    else:
-        with st.chat_message("assistant"):
-            # Show agent badge
-            agent_used = message.get("agent_used", "")
-            if agent_used == "weather":
-                st.markdown('<span class="agent-badge weather-badge">🌤️ Weather Agent</span>', unsafe_allow_html=True)
-            elif agent_used == "rag":
-                st.markdown('<span class="agent-badge rag-badge">📄 Document Agent</span>', unsafe_allow_html=True)
-            
-            st.write(content)
-            
-            # Show sources if available
-            sources = message.get("sources", [])
-            if sources:
-                with st.expander(f"📚 Sources ({len(sources)} documents)"):
-                    for i, source in enumerate(sources, 1):
-                        st.markdown(f"""
-                        **Source {i}:** {source.get('source_file', 'Unknown')} (Page {source.get('page', 'N/A')})
-                        
-                        *Relevance: {source.get('relevance_score', 0):.2f}*
-                        
-                        > {source.get('preview', '')}
-                        """)
-                        if i < len(sources):
-                            st.divider()
-
-
-def main():
-    """Main application entry point."""
-    initialize_session_state()
-    
-    # Header
-    st.title("🤖 AI Pipeline Assistant")
-    st.caption("Ask about the weather or query your documents using AI")
-    
-    # Check initialization
-    if not st.session_state.get("initialized", False):
-        st.error(f"⚠️ Configuration Error: {st.session_state.get('init_error', 'Unknown error')}")
-        st.info("Please check your .env file and ensure all required API keys are set.")
-        st.code("""
-# Required environment variables:
-GROQ_API_KEY=your_groq_api_key
-GROQ_MODEL=llama-3.3-70b-versatile
-OPENWEATHERMAP_API_KEY=your_openweathermap_api_key
-
-# Optional (for LangSmith tracing):
-LANGCHAIN_API_KEY=your_langsmith_api_key
-LANGCHAIN_TRACING_V2=true
-LANGCHAIN_PROJECT=ai-pipeline-assignment
-        """)
+def add_files(items):
+    if not items:
         return
-    
-    # Render sidebar
-    render_sidebar()
-    
-    # Chat interface
-    st.divider()
-    
-    # Display chat history
-    for message in st.session_state.messages:
-        render_message(message)
-    
-    # Chat input
-    if prompt := st.chat_input("Ask about weather or your documents..."):
-        # Add user message
-        st.session_state.messages.append({
-            "role": "user",
-            "content": prompt,
-        })
-        
-        # Display user message
-        with st.chat_message("user"):
-            st.write(prompt)
-        
-        # Get response from pipeline
-        with st.chat_message("assistant"):
-            with st.spinner("Thinking..."):
-                try:
-                    result = st.session_state.pipeline.invoke(prompt)
-                    
-                    # Show agent badge
-                    agent_used = result.get("agent_used", "")
-                    if agent_used == "weather":
-                        st.markdown('<span class="agent-badge weather-badge">🌤️ Weather Agent</span>', unsafe_allow_html=True)
-                    elif agent_used == "rag":
-                        st.markdown('<span class="agent-badge rag-badge">📄 Document Agent</span>', unsafe_allow_html=True)
-                    
-                    # Show response
-                    st.write(result["response"])
-                    
-                    # Show sources if available
-                    sources = result.get("sources", [])
-                    if sources:
-                        with st.expander(f"📚 Sources ({len(sources)} documents)"):
-                            for i, source in enumerate(sources, 1):
-                                st.markdown(f"""
-                                **Source {i}:** {source.get('source_file', 'Unknown')} (Page {source.get('page', 'N/A')})
-                                
-                                *Relevance: {source.get('relevance_score', 0):.2f}*
-                                
-                                > {source.get('preview', '')}
-                                """)
-                                if i < len(sources):
-                                    st.divider()
-                    
-                    # Store message
-                    st.session_state.messages.append({
-                        "role": "assistant",
-                        "content": result["response"],
-                        "agent_used": agent_used,
-                        "sources": sources,
-                    })
-                    
-                except Exception as e:
-                    error_msg = f"Error: {str(e)}"
-                    st.error(error_msg)
-                    st.session_state.messages.append({
-                        "role": "assistant",
-                        "content": error_msg,
-                    })
+    if state.agent is None:
+        # Indexing is local and does not require a generation key.
+        state.agent = RAGAgent(llm=False)
+    notes = []
+    for name, data in items:
+        try:
+            chunks = state.agent.add_pdf_bytes(data, name)
+            if chunks:
+                state.files.append((name, chunks))
+            else:
+                notes.append("Duplicate PDF skipped.")
+        except Exception:
+            notes.append("Could not index a PDF. Check for readable text, size or password protection.")
+    if notes:
+        state.notice = " ".join(notes)
+    st.rerun()
 
 
-if __name__ == "__main__":
-    main()
+def plain(text):
+    st.markdown(f'<div class="passage">{escape(text)}</div>', unsafe_allow_html=True)
+
+
+def render(item):
+    with st.chat_message("user", avatar=":material/person:"):
+        plain(item["question"])
+    with st.chat_message("assistant", avatar=":material/menu_book:"):
+        st.caption("  ·  ".join([item["provider"], item["model"], item["timing"]]))
+        st.markdown(item["answer"])
+        sources = item["sources"]
+        with st.expander(f"View sources  ·  {len(sources)} passages"):
+            for n, source in enumerate(sources, 1):
+                if n > 1:
+                    st.divider()
+                plain(f"Source {n}  /  {source['source_file']}  /  Page {source['page']}")
+                plain(source["preview"])
+
+
+def transcript():
+    lines = []
+    for item in state.history:
+        lines.extend([item["question"], item["answer"], item["provider"] + " / " + item["model"]])
+        for n, source in enumerate(item["sources"], 1):
+            lines.append(f"[Source {n}] {source['source_file']} p. {source['page']}\n{source['preview']}")
+    return "\n\n".join(lines)
+
+
+left, right = st.columns([3, 1.35], vertical_alignment="center")
+with left:
+    brand()
+with right:
+    with st.popover("Model  ·  " + state.provider, icon=":material/tune:", use_container_width=True):
+        st.selectbox("AI provider", list(SERVICES), key="provider")
+        provider = state.provider
+        default, server_key = settings(provider)
+        if provider == "Custom":
+            st.caption("Operator-configured endpoint. Only the Space owner can set its credentials.")
+        personal = False
+        if provider != "Custom":
+            personal = not server_key or st.toggle("Use my own API key", key="own_" + provider)
+        if personal:
+            st.caption("Your key passes through this Space to the selected provider. Only use a restricted test key on a trusted deployment.")
+            model = st.text_input("Model ID", default, key="model_" + provider, max_chars=120).strip()
+            token = st.text_input("API key", type="password", key=f"key_{provider}_{state.key_version}").strip()
+            if st.button("Forget key"):
+                state.key_version += 1
+                if state.agent is not None:
+                    state.agent.cache.clear()
+                st.rerun()
+        else:
+            model, token = default, server_key
+            st.caption("Space model · " + model)
+        st.caption("Questions and retrieved passages go to the selected provider. Use approved documents only.")
+        st.caption("Other OpenAI-compatible services can be configured by the Space owner.")
+        if st.button("Reset workspace", icon=":material/restart_alt:"):
+            reset()
+            state.key_version += 1
+            st.rerun()
+
+if not state.files:
+    welcome()
+    section("Start a session", "Text PDFs · Up to 15 MB each")
+else:
+    count = len(state.files)
+    section(f"{count} PDF{'s' if count != 1 else ''} in this session",
+            f"{sum(n for _, n in state.files)} passages · Hybrid search")
+    with st.expander("Documents", icon=":material/folder_open:"):
+        for name, chunks in state.files:
+            plain(f"{name}  ·  {chunks} passages")
+        if st.button("Clear documents and chat"):
+            reset()
+            st.rerun()
+
+upload, action = st.columns(2)
+with upload:
+    with st.popover("Add PDFs" if state.files else "Upload PDFs", use_container_width=True,
+                    icon=":material/upload_file:"):
+        files = st.file_uploader("Choose text PDFs", type=["pdf"], accept_multiple_files=True,
+                                 key=f"files_{state.version}")
+        st.caption("15 MB and 250 pages per file. Up to 5,000 passages per session. Scans require OCR.")
+        if st.button("Index documents", type="primary", disabled=not files, use_container_width=True):
+            with st.spinner("Indexing documents…"):
+                add_files([(f.name, f.getvalue()) for f in files])
+
+with action:
+    if not state.files:
+        if st.button("Try a sample PDF", icon=":material/auto_stories:", type="primary", use_container_width=True):
+            with st.spinner("Opening Introduction to Artificial Intelligence…"):
+                add_files([(sample.name, sample.read_bytes())])
+    elif state.history:
+        st.download_button("Export conversation", transcript(), file_name="folio-notes.txt",
+                           mime="text/plain", use_container_width=True, icon=":material/download:")
+    else:
+        if st.button("Clear workspace", icon=":material/delete_outline:", use_container_width=True):
+            reset()
+            st.rerun()
+
+if "notice" in state:
+    st.warning(state.pop("notice"))
+if not token or not model:
+    st.warning("Select a configured model or add a key in the Model menu.")
+if not state.history:
+    demo = not state.files or (len(state.files) == 1 and state.files[0][0] == sample.name)
+    questions = demo_questions if demo else [
+        "What are the main points?", "Which facts or figures stand out?", "What limitations are mentioned?"]
+    section("Explore the sample" if not state.files else "Suggested questions",
+            "Introduction to AI · 2 pages" if not state.files else "Select one to ask")
+    for i, q in enumerate(questions):
+        if st.button(q, key=f"question_{i}", icon=":material/arrow_outward:", use_container_width=True,
+                     disabled=not (token and model)):
+            state.pending = q
+            if not state.files:
+                with st.spinner("Indexing the sample PDF…"):
+                    add_files([(sample.name, sample.read_bytes())])
+    st.caption("Session only  ·  Local embeddings  ·  BM25 + Qdrant  ·  Page citations")
+else:
+    for item in state.history:
+        render(item)
+    if st.button("Clear conversation", icon=":material/chat_bubble_outline:"):
+        state.history = []
+        state.agent.cache.clear()
+        st.rerun()
+
+st.caption(f"{provider} receives your question and matching passages. Use public or approved files.")
+question = None
+if state.files:
+    question = st.chat_input("Ask about your PDFs…", disabled=not (token and model), max_chars=2000)
+question = question or state.pop("pending", None)
+if question and question.strip() and state.files and token and model:
+    agent = state.agent
+    identity = (provider, model, personal)
+    if identity != state.get("identity"):
+        agent.cache.clear()
+        state.identity = identity
+    start = perf_counter()
+    try:
+        with st.spinner("Finding the relevant passages…"):
+            agent.llm = client(provider, model, token)
+            result = agent.query_documents(question)
+        timing = "Cached" if result.get("cached") else f"{perf_counter() - start:.1f} s"
+        state.history.append(dict(question=question, answer=result["answer"], sources=result["sources"],
+                                  provider=provider, model=model, timing=timing))
+        st.rerun()
+    except Exception as exc:
+        status = getattr(getattr(exc, "response", None), "status_code", None)
+        if status == 429 or "429" in str(exc):
+            st.warning("Provider quota reached. Try later or switch providers.")
+        else:
+            st.error("Could not get an answer. Check the provider, model ID and key, then retry.")
+    finally:
+        agent.llm = None
