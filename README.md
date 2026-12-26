@@ -1,14 +1,14 @@
-# Folio · Document Q&A
+# RAG · Document Q&A
 
 [Try the live app](https://huggingface.co/spaces/abinish/RAG) · [Abinish Jha](https://www.abinish.com/)
 
-Folio answers questions about text PDFs and shows the page and exact passage behind each source number. Try the two-page AI primer without uploading a file, or add multiple PDFs to one session.
+RAG answers questions about text PDFs and shows the page and exact passage behind each source number. Add one or more text PDFs to the same session.
 
 ## Try it in a minute
 
-1. Select **What are the three types of machine learning?** on the start screen.
-2. Open **View sources** and compare the answer with the passages from page 1.
-3. Ask the same question again. The **Cached** label shows that Folio reused the answer without a generation call.
+1. Drop one or more PDFs into the upload area. Indexing starts automatically.
+2. Ask a question and open **View sources** to compare the answer with the original passages.
+3. Ask the same question again. The **Cached** label shows that RAG reused the answer without a generation call.
 4. Switch models from the top menu or export the conversation and its sources as a text file.
 
 ## How retrieval works
@@ -37,7 +37,7 @@ cp .env.example .env
 streamlit run app.py
 ```
 
-Set a key in the untracked .env file or enter a provider key in the Model menu. On Hugging Face use Space secrets. Keep credentials out of commits.
+Set a key in the untracked .env file or enter a provider key in the provider menu. On Hugging Face use Space secrets. Keep credentials out of commits.
 
 | Provider | Key | Model override |
 | --- | --- | --- |
@@ -50,7 +50,7 @@ Set a key in the untracked .env file or enter a provider key in the Model menu. 
 | Mistral | MISTRAL_API_KEY | MISTRAL_MODEL |
 | Custom | COMPATIBLE_API_KEY | COMPATIBLE_MODEL |
 
-For an additional OpenAI-compatible provider, the operator sets COMPATIBLE_BASE_URL to its HTTPS base, COMPATIBLE_MODEL and COMPATIBLE_API_KEY. Folio appends /chat/completions. Other protocols need a dedicated adapter in src/providers.py. Available model IDs and quotas vary by account.
+For an additional OpenAI-compatible provider, the operator sets COMPATIBLE_BASE_URL to its HTTPS base, COMPATIBLE_MODEL and COMPATIBLE_API_KEY. RAG appends /chat/completions. Other protocols need a dedicated adapter in src/providers.py. Available model IDs and quotas vary by account.
 
 ## Tests
 
@@ -65,6 +65,6 @@ Provider unit tests mock network calls. Tests marked integration may call paid A
 
 The [Space](https://huggingface.co/spaces/abinish/RAG/tree/main) has its own repository and SDK metadata. Copy the application and source modules when deploying. Keep the Space README and let its SDK install Streamlit.
 
-Folio is a portfolio demo. Use public sample data. The server processes PDFs, and the selected provider receives questions and matching excerpts. A personal API key passes through the server. Use a restricted test key on a trusted deployment. The index and chat live in session memory. Text PDFs are limited to 15 MB and 250 pages each, with 5,000 passages per session. Image-only scans require OCR.
+RAG is a portfolio demo. Use public sample data. The server processes PDFs, and the selected provider receives questions and matching excerpts. A personal API key passes through the server. Use a restricted test key on a trusted deployment. The index and chat live in session memory. Text PDFs are limited to 15 MB and 250 pages each, with 5,000 passages per session. Image-only scans require OCR.
 
 For an internal rollout, add authentication, document permissions before retrieval, ingestion quotas, retention rules and a test set for retrieval quality and citation accuracy.
